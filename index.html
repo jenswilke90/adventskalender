@@ -282,6 +282,19 @@
       cursor: pointer;
     }
 
+    .door--vincent .door-icon {
+      filter: grayscale(1) drop-shadow(0 3px 2px rgba(36, 44, 35, .18));
+    }
+
+    .door--vincent.door--unlocked .door-icon { opacity: .48; }
+
+    .door--vincent.door--unlocked:hover .door-icon,
+    .door--vincent.door--unlocked:focus-visible .door-icon,
+    .door--vincent.door--unlocked.door--number-revealed .door-icon {
+      filter: drop-shadow(0 3px 2px rgba(36, 44, 35, .18));
+      opacity: 1;
+    }
+
     .door:focus-visible, .child-tab:focus-visible {
       outline: 3px solid #e4b85e;
       outline-offset: 3px;
@@ -615,6 +628,10 @@
         const symbol = symbols[day - 1];
         const door = document.createElement(unlocked ? "a" : "button");
         door.className = "door";
+        if (child === "Vincent") {
+          door.classList.add("door--vincent");
+          if (unlocked) door.classList.add("door--unlocked");
+        }
         if (symbol === "🔴") door.classList.add("door--ornament");
 
         const icon = document.createElement("span");

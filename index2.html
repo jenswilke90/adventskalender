@@ -62,6 +62,24 @@
       line-height: 1;
     }
 
+    .title-icon-link {
+      display: inline-flex;
+      flex: 0 0 auto;
+      align-items: center;
+      color: inherit;
+      cursor: pointer;
+      text-decoration: none;
+      transition: transform .18s ease;
+    }
+
+    .title-icon-link:hover { transform: scale(1.12); }
+
+    .title-icon-link:focus-visible {
+      border-radius: 4px;
+      outline: 3px solid #e4b85e;
+      outline-offset: 4px;
+    }
+
     .divider {
       width: 130px;
       height: 1px;
@@ -190,6 +208,13 @@
 
     .doors[hidden] { display: none; }
 
+    .doors--wandering { position: relative; }
+
+    .doors--wandering .door {
+      position: absolute;
+      margin: 0;
+    }
+
     .door {
       position: relative;
       display: grid;
@@ -238,12 +263,36 @@
       transform: translate(-50%, -50%);
     }
 
+    .door--number-hidden .door-number {
+      opacity: 0;
+      transition: opacity .18s ease;
+    }
+
+    .door--number-hidden:hover .door-number,
+    .door--number-hidden:focus-visible .door-number,
+    .door--number-hidden.door--number-revealed .door-number {
+      opacity: 1;
+    }
+
     .door:not(:disabled):hover .door-icon { transform: translateY(-3px) scale(1.08); }
 
     .door--locked {
       filter: grayscale(.65);
       opacity: .48;
       cursor: pointer;
+    }
+
+    .door--vincent .door-icon {
+      filter: grayscale(1) drop-shadow(0 3px 2px rgba(36, 44, 35, .18));
+    }
+
+    .door--vincent.door--unlocked .door-icon { opacity: .48; }
+
+    .door--vincent.door--unlocked:hover .door-icon,
+    .door--vincent.door--unlocked:focus-visible .door-icon,
+    .door--vincent.door--unlocked.door--number-revealed .door-icon {
+      filter: drop-shadow(0 3px 2px rgba(36, 44, 35, .18));
+      opacity: 1;
     }
 
     .door:focus-visible, .child-tab:focus-visible {
@@ -352,10 +401,12 @@
     </svg>
     <header>
       <div class="title-wrap">
-        <h1>
+        <h1 aria-label="Adventskalender 2026">
           <span class="title-icon" aria-hidden="true">🎅</span>
           <span>Adventskalender 2026</span>
-          <span class="title-icon" aria-hidden="true">🎄</span>
+          <a class="title-icon-link" href="index2.html" aria-label="Adventskalender mit zusätzlicher Freischaltung öffnen">
+            <span class="title-icon" aria-hidden="true">🎄</span>
+          </a>
         </h1>
         <span class="heading-snowflake" aria-hidden="true">❄</span>
         <span class="heading-snowflake" aria-hidden="true">❄</span>
@@ -486,7 +537,6 @@
     const unlockInput = document.getElementById("unlock-code");
     const tabs = Array.from(document.querySelectorAll(".child-tab"));
     const christmasCountdown = document.getElementById("christmas-countdown");
-    let selectedChild = null;
 
     document.querySelector(".wait-dialog-close").addEventListener("click", () => waitDialog.close());
     unlockForm.addEventListener("submit", event => event.preventDefault());
@@ -509,14 +559,82 @@
 
     function isUnlocked(day, now) {
       if (unlockInput.value === "unlockall") return true;
+      if (unlockInput.value === "unlock1") return day === 1;
       if (now.getFullYear() > calendarYear) return true;
       if (now.getFullYear() < calendarYear) return false;
       return now.getMonth() === 11 && day <= now.getDate();
     }
 
+    let stopDoorWandering = null;
+    let selectedChild = null;
+    let resizeTimer = 0;
+
+    function startDoorWandering() {
+      const areaBounds = doors.getBoundingClientRect();
+      const doorPositions = Array.from(doors.children, door => {
+        const bounds = door.getBoundingClientRect();
+        return {
+          door,
+          left: bounds.left - areaBounds.left,
+          top: bounds.top - areaBounds.top,
+          width: bounds.width,
+          height: bounds.height
+        };
+      });
+      const timers = new Set();
+      let stopped = false;
+
+      doors.classList.add("doors--wandering");
+      doors.style.height = areaBounds.height + "px";
+
+      for (const position of doorPositions) {
+        position.door.style.left = position.left + "px";
+        position.door.style.top = position.top + "px";
+        position.door.style.width = position.width + "px";
+        position.door.style.height = position.height + "px";
+      }
+
+      function schedule(callback, delay) {
+        const timer = window.setTimeout(() => {
+          timers.delete(timer);
+          if (!stopped) callback();
+        }, delay);
+        timers.add(timer);
+      }
+
+      function moveDoor(position) {
+        const duration = 3500 + Math.random() * 4500;
+        const maxLeft = Math.max(0, doors.clientWidth - position.width);
+        const maxTop = Math.max(0, doors.clientHeight - position.height);
+        position.door.style.transition = "left " + duration + "ms ease-in-out, top " + duration + "ms ease-in-out";
+        schedule(() => {
+          position.door.style.left = Math.random() * maxLeft + "px";
+          position.door.style.top = Math.random() * maxTop + "px";
+        }, 40);
+        schedule(() => moveDoor(position), duration + 100);
+      }
+
+      for (const position of doorPositions) {
+        moveDoor(position);
+      }
+
+      return () => {
+        stopped = true;
+        for (const timer of timers) window.clearTimeout(timer);
+        for (const position of doorPositions) position.door.removeAttribute("style");
+        doors.classList.remove("doors--wandering");
+        doors.style.removeProperty("height");
+      };
+    }
+
     function showCalendar(child) {
-      const now = new Date();
+      if (stopDoorWandering) {
+        stopDoorWandering();
+        stopDoorWandering = null;
+      }
       selectedChild = child;
+
+      const now = new Date();
       title.textContent = child + "s Kalender";
       calendarHeading.hidden = false;
       doors.hidden = false;
@@ -526,6 +644,13 @@
       const doorOrder = child === "Lisa"
         ? getLisaDoorOrder()
         : Array.from({ length: 24 }, (_, index) => index + 1);
+      if (child === "Vincent") {
+        for (let index = doorOrder.length - 1; index > 0; index--) {
+          const swapIndex = Math.floor(Math.random() * (index + 1));
+          [doorOrder[index], doorOrder[swapIndex]] = [doorOrder[swapIndex], doorOrder[index]];
+        }
+      }
+
       const symbols = child === "Vincent" ? getVincentDoorSymbols() : shuffledDoorSymbols;
 
       for (const day of doorOrder) {
@@ -534,6 +659,11 @@
         const symbol = symbols[day - 1];
         const door = document.createElement(unlocked ? "a" : "button");
         door.className = "door";
+        if (child === "Vincent") {
+          door.classList.add("door--vincent");
+          if (unlocked) door.classList.add("door--unlocked");
+        }
+        if (symbol === "🔴") door.classList.add("door--ornament");
 
         const icon = document.createElement("span");
         icon.className = "door-icon";
@@ -555,6 +685,10 @@
         number.className = "door-number";
         number.textContent = String(day);
         door.append(icon, number);
+        if (child === "Vincent") {
+          door.classList.add("door--number-hidden");
+          door.addEventListener("click", () => door.classList.add("door--number-revealed"));
+        }
 
         if (unlocked) {
           door.href = encodeURI("data/" + child + "/" + fileNumber + "_" + child + ".pdf");
@@ -578,7 +712,19 @@
       for (const tab of tabs) {
         tab.setAttribute("aria-pressed", String(tab.dataset.child === child));
       }
+
+      if (child === "Vincent" && !window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+        stopDoorWandering = startDoorWandering();
+      }
     }
+
+    window.addEventListener("resize", () => {
+      if (selectedChild !== "Vincent") return;
+      window.clearTimeout(resizeTimer);
+      resizeTimer = window.setTimeout(() => {
+        if (selectedChild === "Vincent") showCalendar("Vincent");
+      }, 150);
+    });
 
     for (const tab of tabs) {
       tab.addEventListener("click", () => showCalendar(tab.dataset.child));
