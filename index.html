@@ -430,18 +430,64 @@
       };
     }
 
-    const random = createSeededRandom(symbolSeed);
-    const shuffledDoorSymbols = Array.from({ length: 24 }, (_, index) => doorSymbols[index % doorSymbols.length]);
-    let hasThreeInARow;
-    do {
-      for (let index = shuffledDoorSymbols.length - 1; index > 0; index--) {
-        const swapIndex = Math.floor(random() * (index + 1));
-        [shuffledDoorSymbols[index], shuffledDoorSymbols[swapIndex]] = [shuffledDoorSymbols[swapIndex], shuffledDoorSymbols[index]];
-      }
-      hasThreeInARow = shuffledDoorSymbols.some((symbol, index) =>
-        index >= 2 && symbol === shuffledDoorSymbols[index - 1] && symbol === shuffledDoorSymbols[index - 2]
+    function createShuffledDoorSymbols(random) {
+      const symbols = Array.from({ length: 24 }, (_, index) => doorSymbols[index % doorSymbols.length]);
+      let hasThreeInARow;
+      do {
+        for (let index = symbols.length - 1; index > 0; index--) {
+          const swapIndex = Math.floor(random() * (index + 1));
+          [symbols[index], symbols[swapIndex]] = [symbols[swapIndex], symbols[index]];
+        }
+        hasThreeInARow = symbols.some((symbol, index) =>
+          index >= 2 && symbol === symbols[index - 1] && symbol === symbols[index - 2]
+        );
+      } while (hasThreeInARow);
+      return symbols;
+    }
+
+    const shuffledDoorSymbols = createShuffledDoorSymbols(createSeededRandom(symbolSeed));
+    let vincentDoorSymbols = null;
+
+    function getVincentDoorSymbols() {
+      if (vincentDoorSymbols) return vincentDoorSymbols;
+
+      const storageKey = "vincent-door-symbol-offset";
+      const savedOffset = Number(localStorage.getItem(storageKey) || 0);
+      const offset = Number.isInteger(savedOffset)
+        ? (savedOffset % shuffledDoorSymbols.length + shuffledDoorSymbols.length) % shuffledDoorSymbols.length
+        : 0;
+      localStorage.setItem(storageKey, String((offset + 1) % shuffledDoorSymbols.length));
+      vincentDoorSymbols = shuffledDoorSymbols.map((_, index) =>
+        shuffledDoorSymbols[(index + offset) % shuffledDoorSymbols.length]
       );
-    } while (hasThreeInARow);
+      return vincentDoorSymbols;
+    }
+
+    let lisaDoorOrder = null;
+
+    function getLisaDoorOrder() {
+      if (lisaDoorOrder) return lisaDoorOrder;
+
+      const storageKey = "lisa-door-order-seed";
+      const storedSeed = localStorage.getItem(storageKey);
+      let seed = Number(storedSeed);
+      if (storedSeed === null || !Number.isInteger(seed) || seed < 0 || seed > 0xffffffff) {
+        seed = Math.floor(Math.random() * 4294967296);
+        localStorage.setItem(storageKey, String(seed));
+      }
+
+      const random = createSeededRandom(seed);
+      lisaDoorOrder = Array.from({ length: 24 }, (_, index) => index + 1);
+      for (let index = lisaDoorOrder.length - 1; index > 0; index--) {
+        const swapIndex = Math.floor(random() * (index + 1));
+        [lisaDoorOrder[index], lisaDoorOrder[swapIndex]] = [lisaDoorOrder[swapIndex], lisaDoorOrder[index]];
+      }
+      if (lisaDoorOrder.every((day, index) => day === index + 1)) {
+        [lisaDoorOrder[0], lisaDoorOrder[1]] = [lisaDoorOrder[1], lisaDoorOrder[0]];
+      }
+
+      return lisaDoorOrder;
+    }
 
     const doors = document.getElementById("doors");
     const title = document.getElementById("calendar-title");
@@ -551,7 +597,9 @@
       progress.hidden = false;
       doors.replaceChildren();
 
-      const doorOrder = Array.from({ length: 24 }, (_, index) => index + 1);
+      const doorOrder = child === "Lisa"
+        ? getLisaDoorOrder()
+        : Array.from({ length: 24 }, (_, index) => index + 1);
       if (child === "Vincent") {
         for (let index = doorOrder.length - 1; index > 0; index--) {
           const swapIndex = Math.floor(Math.random() * (index + 1));
@@ -559,10 +607,12 @@
         }
       }
 
+      const symbols = child === "Vincent" ? getVincentDoorSymbols() : shuffledDoorSymbols;
+
       for (const day of doorOrder) {
         const fileNumber = String(day).padStart(2, "0");
         const unlocked = isUnlocked(day, now);
-        const symbol = shuffledDoorSymbols[day - 1];
+        const symbol = symbols[day - 1];
         const door = document.createElement(unlocked ? "a" : "button");
         door.className = "door";
         if (symbol === "🔴") door.classList.add("door--ornament");
