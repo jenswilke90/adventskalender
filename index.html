@@ -613,6 +613,11 @@
       const doorOrder = child === "Lisa"
         ? getLisaDoorOrder()
         : Array.from({ length: 24 }, (_, index) => index + 1);
+      const unlockedDays = Array.from({ length: 24 }, (_, index) => index + 1)
+        .filter(day => isUnlocked(day, now));
+      const latestUnlockedDay = unlockedDays.length > 0
+        ? unlockedDays[unlockedDays.length - 1]
+        : null;
       if (child === "Vincent") {
         for (let index = doorOrder.length - 1; index > 0; index--) {
           const swapIndex = Math.floor(Math.random() * (index + 1));
@@ -630,7 +635,12 @@
         door.className = "door";
         if (child === "Vincent") {
           door.classList.add("door--vincent");
-          if (unlocked) door.classList.add("door--unlocked");
+          if (unlocked) {
+            door.classList.add("door--unlocked");
+            if (day !== latestUnlockedDay) {
+              door.classList.add("door--number-revealed");
+            }
+          }
         }
         if (symbol === "🔴") door.classList.add("door--ornament");
 
@@ -656,7 +666,6 @@
         door.append(icon, number);
         if (child === "Vincent") {
           door.classList.add("door--number-hidden");
-          door.addEventListener("click", () => door.classList.add("door--number-revealed"));
         }
 
         if (unlocked) {
@@ -664,12 +673,25 @@
           door.target = "_blank";
           door.rel = "noopener";
           door.setAttribute("aria-label", "Türchen " + day + " öffnen");
+          if (child === "Vincent") {
+            door.addEventListener("click", () => door.classList.add("door--number-revealed"));
+          }
         } else {
           door.type = "button";
           door.classList.add("door--locked");
           door.setAttribute("aria-haspopup", "dialog");
           door.setAttribute("aria-label", "Türchen " + day + " ist noch verschlossen. Hinweis anzeigen.");
-          door.addEventListener("click", () => waitDialog.showModal());
+          if (child === "Vincent") {
+            door.addEventListener("click", () => {
+              if (!door.classList.contains("door--number-revealed")) {
+                door.classList.add("door--number-revealed");
+                return;
+              }
+              waitDialog.showModal();
+            });
+          } else {
+            door.addEventListener("click", () => waitDialog.showModal());
+          }
         }
 
         doors.append(door);
