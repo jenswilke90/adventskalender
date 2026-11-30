@@ -706,7 +706,12 @@
           door.rel = "noopener";
           door.setAttribute("aria-label", "Türchen " + day + " öffnen");
           if (child === "Vincent") {
-            door.addEventListener("click", () => door.classList.add("door--number-revealed"));
+            door.addEventListener("click", event => {
+              if (!door.classList.contains("door--number-revealed")) {
+                event.preventDefault();
+                door.classList.add("door--number-revealed");
+              }
+            });
           }
         } else {
           door.type = "button";
