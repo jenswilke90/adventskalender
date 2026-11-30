@@ -208,6 +208,13 @@
 
     .doors[hidden] { display: none; }
 
+    .doors--wandering { position: relative; }
+
+    .doors--wandering .door {
+      position: absolute;
+      margin: 0;
+    }
+
     .door {
       position: relative;
       display: grid;
@@ -254,6 +261,17 @@
       box-shadow: 0 2px 5px rgba(36, 44, 35, .2);
       font: 700 1rem/1 system-ui, sans-serif;
       transform: translate(-50%, -50%);
+    }
+
+    .door--number-hidden .door-number {
+      opacity: 0;
+      transition: opacity .18s ease;
+    }
+
+    .door--number-hidden:hover .door-number,
+    .door--number-hidden:focus-visible .door-number,
+    .door--number-hidden.door--number-revealed .door-number {
+      opacity: 1;
     }
 
     .door:not(:disabled):hover .door-icon { transform: translateY(-3px) scale(1.08); }
@@ -457,7 +475,75 @@
       return now.getMonth() === 11 && day <= now.getDate();
     }
 
+    let stopDoorWandering = null;
+    let selectedChild = null;
+    let resizeTimer = 0;
+
+    function startDoorWandering() {
+      const areaBounds = doors.getBoundingClientRect();
+      const doorPositions = Array.from(doors.children, door => {
+        const bounds = door.getBoundingClientRect();
+        return {
+          door,
+          left: bounds.left - areaBounds.left,
+          top: bounds.top - areaBounds.top,
+          width: bounds.width,
+          height: bounds.height
+        };
+      });
+      const timers = new Set();
+      let stopped = false;
+
+      doors.classList.add("doors--wandering");
+      doors.style.height = areaBounds.height + "px";
+
+      for (const position of doorPositions) {
+        position.door.style.left = position.left + "px";
+        position.door.style.top = position.top + "px";
+        position.door.style.width = position.width + "px";
+        position.door.style.height = position.height + "px";
+      }
+
+      function schedule(callback, delay) {
+        const timer = window.setTimeout(() => {
+          timers.delete(timer);
+          if (!stopped) callback();
+        }, delay);
+        timers.add(timer);
+      }
+
+      function moveDoor(position) {
+        const duration = 3500 + Math.random() * 4500;
+        const maxLeft = Math.max(0, doors.clientWidth - position.width);
+        const maxTop = Math.max(0, doors.clientHeight - position.height);
+        position.door.style.transition = "left " + duration + "ms ease-in-out, top " + duration + "ms ease-in-out";
+        schedule(() => {
+          position.door.style.left = Math.random() * maxLeft + "px";
+          position.door.style.top = Math.random() * maxTop + "px";
+        }, 40);
+        schedule(() => moveDoor(position), duration + 100);
+      }
+
+      for (const position of doorPositions) {
+        moveDoor(position);
+      }
+
+      return () => {
+        stopped = true;
+        for (const timer of timers) window.clearTimeout(timer);
+        for (const position of doorPositions) position.door.removeAttribute("style");
+        doors.classList.remove("doors--wandering");
+        doors.style.removeProperty("height");
+      };
+    }
+
     function showCalendar(child) {
+      if (stopDoorWandering) {
+        stopDoorWandering();
+        stopDoorWandering = null;
+      }
+      selectedChild = child;
+
       const now = new Date();
       title.textContent = child + "s Kalender";
       calendarHeading.hidden = false;
@@ -465,7 +551,15 @@
       progress.hidden = false;
       doors.replaceChildren();
 
-      for (let day = 1; day <= 24; day++) {
+      const doorOrder = Array.from({ length: 24 }, (_, index) => index + 1);
+      if (child === "Vincent") {
+        for (let index = doorOrder.length - 1; index > 0; index--) {
+          const swapIndex = Math.floor(Math.random() * (index + 1));
+          [doorOrder[index], doorOrder[swapIndex]] = [doorOrder[swapIndex], doorOrder[index]];
+        }
+      }
+
+      for (const day of doorOrder) {
         const fileNumber = String(day).padStart(2, "0");
         const unlocked = isUnlocked(day, now);
         const symbol = shuffledDoorSymbols[day - 1];
@@ -493,6 +587,10 @@
         number.className = "door-number";
         number.textContent = String(day);
         door.append(icon, number);
+        if (child === "Vincent") {
+          door.classList.add("door--number-hidden");
+          door.addEventListener("click", () => door.classList.add("door--number-revealed"));
+        }
 
         if (unlocked) {
           door.href = encodeURI("data/" + child + "/" + fileNumber + "_" + child + ".pdf");
@@ -516,7 +614,19 @@
       for (const tab of tabs) {
         tab.setAttribute("aria-pressed", String(tab.dataset.child === child));
       }
+
+      if (child === "Vincent" && !window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+        stopDoorWandering = startDoorWandering();
+      }
     }
+
+    window.addEventListener("resize", () => {
+      if (selectedChild !== "Vincent") return;
+      window.clearTimeout(resizeTimer);
+      resizeTimer = window.setTimeout(() => {
+        if (selectedChild === "Vincent") showCalendar("Vincent");
+      }, 150);
+    });
 
     for (const tab of tabs) {
       tab.addEventListener("click", () => showCalendar(tab.dataset.child));
